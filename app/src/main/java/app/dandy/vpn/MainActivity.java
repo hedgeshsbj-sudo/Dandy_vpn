@@ -15,6 +15,9 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.ArrayAdapter;
+import android.widget.AdapterView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -30,6 +33,9 @@ public class MainActivity extends Activity {
     private LinearLayout serverList;
     private TextView emptyState;
     private ValueAnimator backgroundAnimator;
+    private Spinner countrySpinner;
+    private Spinner serverSpinner;
+    private boolean updatingSelection;
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -86,13 +92,34 @@ public class MainActivity extends Activity {
         hintParams.topMargin = dp(6);
         content.addView(hint, hintParams);
 
+        TextView countryLabel = text("COUNTRY", 11, 0xFFE8B2C8, true);
+        LinearLayout.LayoutParams countryLabelParams = new LinearLayout.LayoutParams(-2, -2);
+        countryLabelParams.topMargin = dp(20);
+        content.addView(countryLabel, countryLabelParams);
+        countrySpinner = new Spinner(this);
+        addSpinnerStyle(countrySpinner);
+        content.addView(countrySpinner, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        TextView serverLabel = text("SERVER", 11, 0xFFE8B2C8, true);
+        LinearLayout.LayoutParams serverLabelParams = new LinearLayout.LayoutParams(-2, -2);
+        serverLabelParams.topMargin = dp(12);
+        content.addView(serverLabel, serverLabelParams);
+        serverSpinner = new Spinner(this);
+        addSpinnerStyle(serverSpinner);
+        content.addView(serverSpinner, new LinearLayout.LayoutParams(-1, dp(48)));
+
         Button connect = button("CONNECT");
         LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(-1, dp(54));
         connectParams.topMargin = dp(24);
         content.addView(connect, connectParams);
-        connect.setOnClickListener(v -> Toast.makeText(this,
-                "VPN tunnel engine is not connected yet. Add/import support is ready for the next stage.",
-                Toast.LENGTH_LONG).show());
+        connect.setOnClickListener(v -> {
+            if (getSelectedServer() == null) {
+                Toast.makeText(this, "Сначала добавьте и выберите сервер.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Toast.makeText(this, "Сервер выбран. Реальное VPN-подключение появится после интеграции VPN engine.",
+                    Toast.LENGTH_LONG).show();
+        });
 
         TextView serversTitle = text("MY SERVERS", 12, 0xFFFF5475, true);
         LinearLayout.LayoutParams listTitleParams = new LinearLayout.LayoutParams(-2, -2);
@@ -120,7 +147,93 @@ public class MainActivity extends Activity {
         footerParams.topMargin = dp(22);
         root.addView(footer, footerParams);
 
+        setupSelection();
         refreshServers();
+    }
+
+    private void addSpinnerStyle(Spinner spinner) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF302833);
+        bg.setCornerRadius(dp(13));
+        spinner.setBackground(bg);
+        spinner.setPadding(dp(12), 0, dp(12), 0);
+    }
+
+    private void setupSelection() {
+        countrySpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!updatingSelection) updateServerSpinner(null);
+            }
+        });
+        serverSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (!updatingSelection) {
+                    String selected = getSelectedServer();
+                    if (selected != null) getPreferences(MODE_PRIVATE).edit().putString("selected_server", selected).apply();
+                }
+            }
+        });
+    }
+
+    private List<String> getSavedServers() {
+        return new ArrayList<>(getPreferences(MODE_PRIVATE).getStringSet(SERVERS, Collections.emptySet()));
+    }
+
+    private void updateSelection(List<String> entries) {
+        Set<String> countries = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String entry : entries) {
+            String[] p = entry.split("\\n", 3);
+            if (p.length >= 3) countries.add(p[0]);
+        }
+        List<String> countryList = new ArrayList<>(countries);
+        if (countryList.isEmpty()) countryList.add("No countries yet");
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, countryList);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        String preferred = getPreferences(MODE_PRIVATE).getString("selected_server", "");
+        String preferredCountry = null;
+        for (String entry : entries) if (entry.equals(preferred)) {
+            String[] p = entry.split("\\n", 3);
+            if (p.length > 0) preferredCountry = p[0];
+        }
+        updatingSelection = true;
+        countrySpinner.setAdapter(adapter);
+        if (preferredCountry != null && countryList.contains(preferredCountry))
+            countrySpinner.setSelection(countryList.indexOf(preferredCountry));
+        updatingSelection = false;
+        updateServerSpinner(preferred);
+    }
+
+    private void updateServerSpinner(String preferred) {
+        String country = countrySpinner.getSelectedItem() == null ? "" : countrySpinner.getSelectedItem().toString();
+        List<String> names = new ArrayList<>();
+        String preferredName = null;
+        for (String entry : getSavedServers()) {
+            String[] p = entry.split("\\n", 3);
+            if (p.length >= 3 && p[0].equals(country)) {
+                names.add(p[1]);
+                if (entry.equals(preferred)) preferredName = p[1];
+            }
+        }
+        if (names.isEmpty()) names.add("No servers in this country");
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        updatingSelection = true;
+        serverSpinner.setAdapter(adapter);
+        if (preferredName != null && names.contains(preferredName)) serverSpinner.setSelection(names.indexOf(preferredName));
+        updatingSelection = false;
+    }
+
+    private String getSelectedServer() {
+        if (countrySpinner == null || serverSpinner == null || countrySpinner.getSelectedItem() == null || serverSpinner.getSelectedItem() == null) return null;
+        String country = countrySpinner.getSelectedItem().toString();
+        String name = serverSpinner.getSelectedItem().toString();
+        for (String entry : getSavedServers()) {
+            String[] p = entry.split("\\n", 3);
+            if (p.length >= 3 && p[0].equals(country) && p[1].equals(name)) return entry;
+        }
+        return null;
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
@@ -185,7 +298,16 @@ public class MainActivity extends Activity {
                     String n = name.getText().toString().trim();
                     String uri = config.getText().toString().trim();
                     if (c.isEmpty() || n.isEmpty() || uri.isEmpty()) {
-                        Toast.makeText(this, "Fill in all fields.", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Заполните все поля.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (!uri.contains("://")) {
+                        Toast.makeText(this, "Укажите корректный URI сервера.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String scheme = uri.substring(0, uri.indexOf(':')).toLowerCase(java.util.Locale.ROOT);
+                    if (!java.util.Arrays.asList("vless", "vmess", "trojan", "ss", "shadowsocks", "hysteria2", "hy2", "tuic", "socks", "socks5", "wireguard", "wg").contains(scheme)) {
+                        Toast.makeText(this, "Неподдерживаемый протокол: " + scheme, Toast.LENGTH_SHORT).show();
                         return;
                     }
                     Set<String> saved = new HashSet<>(getPreferences(MODE_PRIVATE)
@@ -211,9 +333,9 @@ public class MainActivity extends Activity {
     private void refreshServers() {
         if (serverList == null) return;
         serverList.removeAllViews();
-        List<String> entries = new ArrayList<>(getPreferences(MODE_PRIVATE)
-                .getStringSet(SERVERS, Collections.emptySet()));
+        List<String> entries = getSavedServers();
         Collections.sort(entries);
+        if (countrySpinner != null && serverSpinner != null) updateSelection(entries);
         if (entries.isEmpty()) {
             serverList.addView(emptyState);
             return;
