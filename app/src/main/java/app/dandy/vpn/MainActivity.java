@@ -373,7 +373,7 @@ public class MainActivity extends Activity {
                 StringBuilder body = new StringBuilder();
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
-                    while ((line = reader.readLine()) != null && body.length() < 2000000) body.append(line.trim()).append("\\n");
+                    while ((line = reader.readLine()) != null && body.length() < 2000000) body.append(line.trim()).append("\n");
                 }
                 String content = body.toString().trim();
                 if (!content.contains("://")) {
@@ -395,7 +395,7 @@ public class MainActivity extends Activity {
                         try { label = java.net.URLDecoder.decode(link.substring(hash + 1), "UTF-8"); }
                         catch (Exception ignored) { }
                     }
-                    if (saved.add("Imported\\n" + label + "\\n" + link)) added++;
+                    if (saved.add("Imported\n" + label + "\n" + link)) added++;
                 }
                 getPreferences(MODE_PRIVATE).edit().putStringSet(SERVERS, saved).apply();
                 final int count = added;
