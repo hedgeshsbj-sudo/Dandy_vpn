@@ -20,6 +20,14 @@ import android.widget.ArrayAdapter;
 import android.widget.AdapterView;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,6 +44,7 @@ public class MainActivity extends Activity {
     private Spinner countrySpinner;
     private Spinner serverSpinner;
     private boolean updatingSelection;
+    private final ExecutorService importer = Executors.newSingleThreadExecutor();
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -135,11 +144,23 @@ public class MainActivity extends Activity {
         emptyState = text("No servers added yet.", 14, 0xFFBFAEB5, false);
         serverList.addView(emptyState);
 
-        Button add = button("+  ADD / IMPORT SERVER");
+        Button add = button("+  ADD SERVER / IMPORT CONFIG");
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-1, dp(52));
         addParams.topMargin = dp(18);
         content.addView(add, addParams);
         add.setOnClickListener(v -> showAddServerDialog());
+
+        Button subscription = button("IMPORT SUBSCRIPTION URL");
+        LinearLayout.LayoutParams subscriptionParams = new LinearLayout.LayoutParams(-1, dp(50));
+        subscriptionParams.topMargin = dp(10);
+        content.addView(subscription, subscriptionParams);
+        subscription.setOnClickListener(v -> showSubscriptionDialog());
+
+        Button warp = button("CLOUDFLARE WARP");
+        LinearLayout.LayoutParams warpParams = new LinearLayout.LayoutParams(-1, dp(50));
+        warpParams.topMargin = dp(10);
+        content.addView(warp, warpParams);
+        warp.setOnClickListener(v -> showWarpInfo());
 
         TextView footer = text("Dandy VPN  •  v0.1.0  •  Client preview", 11, 0xFF9E8992, false);
         footer.setGravity(Gravity.CENTER);
@@ -319,6 +340,85 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+
+    private void showSubscriptionDialog() {
+        EditText urlField = field("https://provider.example/subscription");
+        new AlertDialog.Builder(this)
+                .setTitle("Import subscription")
+                .setMessage("Вставьте HTTPS-ссылку подписки. Список URI-серверов будет загружен и сохранён на устройстве.")
+                .setView(urlField)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Import", (dialog, which) -> {
+                    String url = urlField.getText().toString().trim();
+                    if (!url.startsWith("https://")) {
+                        Toast.makeText(this, "Используйте HTTPS-ссылку подписки.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    importSubscription(url);
+                }).show();
+    }
+
+    private void importSubscription(String address) {
+        Toast.makeText(this, "Загружаю подписку…", Toast.LENGTH_SHORT).show();
+        importer.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(address).openConnection();
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setRequestProperty("User-Agent", "DandyVPN/0.2");
+                connection.setInstanceFollowRedirects(true);
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+                StringBuilder body = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null && body.length() < 2000000) body.append(line.trim()).append("\\n");
+                }
+                String content = body.toString().trim();
+                if (!content.contains("://")) {
+                    try { content = new String(Base64.getMimeDecoder().decode(content), StandardCharsets.UTF_8); }
+                    catch (IllegalArgumentException ignored) { }
+                }
+                List<String> links = new ArrayList<>();
+                for (String line : content.split("\\r?\\n")) {
+                    String candidate = line.trim();
+                    if (candidate.matches("(?i)^(vless|vmess|trojan|ss|shadowsocks|hysteria2|hy2|tuic|socks|socks5|wireguard|wg)://.*")) links.add(candidate);
+                }
+                if (links.isEmpty()) throw new Exception("В подписке не найдено поддерживаемых URI-серверов.");
+                Set<String> saved = new HashSet<>(getPreferences(MODE_PRIVATE).getStringSet(SERVERS, Collections.emptySet()));
+                int added = 0;
+                for (String link : links) {
+                    String label = "Server " + (added + 1);
+                    int hash = link.indexOf('#');
+                    if (hash >= 0 && hash + 1 < link.length()) {
+                        try { label = java.net.URLDecoder.decode(link.substring(hash + 1), "UTF-8"); }
+                        catch (Exception ignored) { }
+                    }
+                    if (saved.add("Imported\\n" + label + "\\n" + link)) added++;
+                }
+                getPreferences(MODE_PRIVATE).edit().putStringSet(SERVERS, saved).apply();
+                final int count = added;
+                runOnUiThread(() -> {
+                    refreshServers();
+                    Toast.makeText(this, "Импортировано серверов: " + count, Toast.LENGTH_LONG).show();
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> Toast.makeText(this, "Ошибка импорта: " + error.getMessage(), Toast.LENGTH_LONG).show());
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    private void showWarpInfo() {
+        new AlertDialog.Builder(this)
+                .setTitle("Cloudflare WARP")
+                .setMessage("Интеграция WARP требует регистрации WARP-устройства и подключения движка sing-box к Android VpnService. В этой сборке туннель ещё не запускается; кнопка не имитирует подключение.")
+                .setPositiveButton("Понятно", null)
+                .show();
+    }
+
     private EditText field(String hint) {
         EditText edit = new EditText(this);
         edit.setHint(hint);
@@ -382,6 +482,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        importer.shutdownNow();
         if (backgroundAnimator != null) backgroundAnimator.cancel();
         super.onDestroy();
     }
