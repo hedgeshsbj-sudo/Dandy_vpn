@@ -227,7 +227,7 @@ public class MainActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(16), dp(14), dp(16), dp(14));
             GradientDrawable cardBg = new GradientDrawable();
-            cardBg.setColor(0x332FFFFFF);
+            cardBg.setColor(0x33FFFFFF);
             cardBg.setCornerRadius(dp(14));
             card.setBackground(cardBg);
             TextView title = text(name, 16, Color.WHITE, true);
