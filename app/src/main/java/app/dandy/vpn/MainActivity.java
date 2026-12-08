@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
 
         GradientDrawable initial = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(10, 0, 0), Color.rgb(38, 0, 12), Color.rgb(13, 4, 10)});
+                new int[]{0xFF211B25, 0xFF302532, 0xFF211E29});
         initial.setCornerRadius(dp(0));
         root.setBackground(initial);
         animateBackground(root);
@@ -72,12 +72,12 @@ public class MainActivity extends Activity {
 
         TextView brand = text("DANDY VPN", 28, Color.WHITE, true);
         content.addView(brand);
-        TextView subtitle = text("Your servers. Your connection.", 14, 0xFFBFAEB5, false);
+        TextView subtitle = text("Your servers. Your connection.", 14, 0xFFCABCCB, false);
         LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-2, -2);
         subParams.topMargin = dp(4);
         content.addView(subtitle, subParams);
 
-        TextView status = text("PRIVATE CONNECTION MANAGER", 11, 0xFFFF5475, true);
+        TextView status = text("PRIVATE CONNECTION MANAGER", 11, 0xFFE8B2C8, true);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-2, -2);
         statusParams.topMargin = dp(28);
         content.addView(status, statusParams);
@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
         headingParams.topMargin = dp(8);
         content.addView(heading, headingParams);
 
-        TextView hint = text("Import a configuration or add your own server.", 14, 0xFFD0C3C8, false);
+        TextView hint = text("Import a configuration or add your own server.", 14, 0xFFE0D4DF, false);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-2, -2);
         hintParams.topMargin = dp(6);
         content.addView(hint, hintParams);
@@ -248,11 +248,11 @@ public class MainActivity extends Activity {
     private Button button(String label) {
         Button button = new Button(this);
         button.setText(label);
-        button.setTextColor(Color.WHITE);
+        button.setTextColor(0xFF352632);
         button.setTextSize(14);
         button.setAllCaps(false);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFFE60035);
+        bg.setColor(0xFFE6B3C8);
         bg.setCornerRadius(dp(16));
         button.setBackground(bg);
         return button;
@@ -266,10 +266,10 @@ public class MainActivity extends Activity {
         backgroundAnimator.addUpdateListener(anim -> {
             float t = (float) anim.getAnimatedValue();
             int middle = (Integer) new ArgbEvaluator().evaluate(t,
-                    0xFF21000A, 0xFF420014);
+                    0xFF302532, 0xFF443342);
             GradientDrawable bg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xFF080005, middle, 0xFF160008});
+                    new int[]{0xFF211B25, middle, 0xFF25202B});
             view.setBackground(bg);
         });
         backgroundAnimator.start();
@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(16), dp(14), dp(16), dp(14));
             GradientDrawable cardBg = new GradientDrawable();
-            cardBg.setColor(0x33FFFFFF);
+            cardBg.setColor(0x334E4350);
             cardBg.setCornerRadius(dp(14));
             card.setBackground(cardBg);
             TextView title = text(name, 16, Color.WHITE, true);
